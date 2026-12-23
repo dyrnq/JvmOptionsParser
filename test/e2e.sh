@@ -20,6 +20,9 @@ expected_major="${2:-}"
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 fixtures="$here/fixtures"
 
+# absolute, so that the tests can change the working directory
+jar="$(cd "$(dirname "$jar")" && pwd)/$(basename "$jar")"
+
 # The parser folds these into its output, so keep them out of the way unless
 # a case deliberately sets them.
 unset ES_JAVA_OPTS JAVA_OPTS JVM_OPTS JAVA_OPTIONS JVM_OPTIONS || true
@@ -57,6 +60,30 @@ branch_for() {
     esac
 }
 
+# expect_failure <pattern> <description> <command...>
+#
+# The command has to fail with exit code 1, must not write anything to
+# standard output and must explain itself on standard error.
+expect_failure() {
+    local pattern="$1"; shift
+    local desc="$1"; shift
+    local out err rc
+    set +e
+    out="$("$@" 2>"$conf/stderr")"
+    rc=$?
+    set -e
+    err="$(cat "$conf/stderr")"
+    if [[ "$rc" -ne 1 ]]; then
+        fail "$desc: exited $rc, expected 1"
+    elif [[ -n "$out" ]]; then
+        fail "$desc: wrote to stdout: $out"
+    elif [[ "$err" != *"$pattern"* ]]; then
+        fail "$desc: stderr does not mention '$pattern': $err"
+    else
+        pass "$desc"
+    fi
+}
+
 printf 'e2e: %s (java %s)\n' "$jar" "$(java -version 2>&1 | head -n1)"
 
 reported_major="$(detect_major)"
@@ -70,7 +97,10 @@ if [[ -z "$expected_branch" ]]; then
     exit 1
 fi
 
-expected_out="-Xms1g -Xmx1g $expected_branch -Dfixture.path=$conf -Dfixture.d=10-a -Dfixture.d=20-b"
+# The fixture refers to ${ES_PATH_CONF}, which resolves to the configuration
+# directory that is being parsed -- the fixtures directory, not the
+# ES_PATH_CONF environment variable, which points somewhere else on purpose.
+expected_out="-Xms1g -Xmx1g $expected_branch -Dfixture.path=$fixtures -Dfixture.d=10-a -Dfixture.d=20-b"
 
 # --- 1. directory mode -------------------------------------------------------
 # <dir>/jvm.options plus <dir>/jvm.options.d/*.options, in sorted order.
@@ -140,7 +170,68 @@ else
     fail "malformed input did not report 2 errors: $err"
 fi
 
-# --- 5. source launch (JDK 11+) ---------------------------------------------
+# --- 5. the errors of every file are reported -------------------------------
+multi="$conf/multi"
+mkdir -p "$multi/jvm.options.d"
+printf 'not an option either\n' >"$multi/jvm.options"
+printf 'nor is this\n' >"$multi/jvm.options.d/10-a.options"
+expect_failure "encountered [2] errors parsing" \
+    "errors of all files are reported" \
+    java -jar "$jar" "$multi"
+
+# --- 6. a missing configuration path is an error -----------------------------
+expect_failure "does not exist" \
+    "missing configuration path is an error" \
+    java -jar "$jar" "$conf/there-is-no-such-directory"
+
+# --- 7. a configuration directory without jvm.options is an error -------------
+mkdir -p "$conf/empty"
+expect_failure "does not exist" \
+    "configuration directory without jvm.options is an error" \
+    java -jar "$jar" "$conf/empty"
+
+# --- 8. no configuration path at all is an error -----------------------------
+expect_failure "no configuration path given" \
+    "no configuration path is an error" \
+    env -u ES_PATH_CONF java -jar "$jar"
+
+# --- 9. ES_PATH_CONF is used when no argument is given ----------------------
+fallback="$conf/fallback"
+mkdir -p "$fallback"
+printf -- '-Dfixture.fallback=1\n' >"$fallback/jvm.options"
+actual="$(ES_PATH_CONF="$fallback" java -jar "$jar")"
+if [[ "$actual" == "-Dfixture.fallback=1" ]]; then
+    pass "ES_PATH_CONF is used when no argument is given"
+else
+    fail "ES_PATH_CONF is used when no argument is given"
+    printf '        actual: %s\n' "$actual"
+fi
+
+# --- 10. an unresolved placeholder is an error -------------------------------
+printf -- '-Dfixture.x=${NO_SUCH_PLACEHOLDER}\n' >"$conf/unresolved.options"
+expect_failure "unresolved placeholder" \
+    "unresolved placeholder is an error" \
+    java -jar "$jar" "$conf/unresolved.options"
+
+# --- 11. an option with whitespace is an error ------------------------------
+printf -- '-Dfixture.x=hello world\n' >"$conf/space.options"
+expect_failure "whitespace" \
+    "option with whitespace is an error" \
+    java -jar "$jar" "$conf/space.options"
+
+# --- 12. a relative path works ----------------------------------------------
+relative="$conf/relative"
+mkdir -p "$relative"
+printf -- '-Dfixture.relative=1\n' >"$relative/my.options"
+actual="$(cd "$relative" && java -jar "$jar" my.options)"
+if [[ "$actual" == "-Dfixture.relative=1" ]]; then
+    pass "relative path"
+else
+    fail "relative path"
+    printf '        actual: %s\n' "$actual"
+fi
+
+# --- 13. source launch (JDK 11+) ---------------------------------------------
 # Gated on the JDK that is actually running, not on the expected one: the
 # source launcher only exists from JDK 11 on, and on an older JDK the JVM
 # would read the file name as a class name.

@@ -20,5 +20,5 @@
 # never selected by any JDK in the test matrix
 40-:-Dfixture.never=40
 
-# substituted from the ES_PATH_CONF environment variable
+# substituted with the configuration directory that is being parsed
 -Dfixture.path=${ES_PATH_CONF}
