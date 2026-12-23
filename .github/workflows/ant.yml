@@ -39,8 +39,12 @@ jobs:
           # the checksum files are downloaded next to the files they belong to,
           # so they have to name the file the way it is named there and not the
           # way it is named on the runner
-          (cd src/main/java && sha256sum JvmOptionsParser.java) > JvmOptionsParser.java.sha256sum
-          (cd dist && sha256sum JvmOptionsParser.jar) > JvmOptionsParser.jar.sha256sum
+          pushd src/main/java
+          sha256sum JvmOptionsParser.java > ../../../JvmOptionsParser.java.sha256sum
+          popd
+          pushd dist
+          sha256sum JvmOptionsParser.jar > ../JvmOptionsParser.jar.sha256sum
+          popd
       - name: Release
         uses: softprops/action-gh-release@v3
         if: startsWith(github.ref, 'refs/tags/')
