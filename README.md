@@ -5,10 +5,10 @@ and [/etc/elasticsearch/jvm.options](https://github.com/elastic/elasticsearch/bl
 
 ## Usage
 
-Need to compile, first:
+Need to compile, first (JDK 9+):
 
 ```
-javac --source 1.8 --target 1.8 -d . src/main/java/JvmOptionsParser.java
+javac --release 8 -d . src/main/java/JvmOptionsParser.java
 ```
 
 ```bash
@@ -44,6 +44,21 @@ need args pass a conf folder or file
 - folder eg. `java -jar JvmOptionsParser.jar /etc/es`, then `/etc/es/jvm.options + /etc/es/jvm.options.d/*.options`.
 - file eg. `java -jar JvmOptionsParser.jar /etc/es/my.options`, `then /etc/es/my.options + /etc/es/jvm.options.d/*.options`.
 - env ES_JAVA_OPTS JAVA_OPTS JAVA_OPTIONS JVM_OPTS JVM_OPTIONS.
+
+## Test
+
+```bash
+ant
+bash test/e2e.sh dist/JvmOptionsParser.jar 21
+```
+
+The second argument is the major version of the JDK that is running the test.
+It is passed in explicitly rather than derived from `java -version`, because
+how the major version is read from the `java.version` property is part of
+what is being tested, and distributions format that property differently.
+
+CI runs this against a matrix of JDK vendors and versions, see
+[.github/workflows/e2e.yml](.github/workflows/e2e.yml).
 
 ## Ref
 

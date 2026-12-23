@@ -1,0 +1,24 @@
+# JvmOptionsParser e2e fixture.
+#
+# Comments start with '#', blank lines are skipped.
+
+# unconditional, present on every JDK
+-Xms1g
+-Xmx1g
+
+# Version-ranged markers. Exactly one of them is selected for any given major
+# version, and each one is distinct, so a wrong major version detection shows
+# up as the wrong marker rather than as a missing option.
+8:-Dfixture.branch=8
+9-11:-Dfixture.branch=11
+12-17:-Dfixture.branch=17
+18-21:-Dfixture.branch=21
+22-25:-Dfixture.branch=25
+26:-Dfixture.branch=26
+27-:-Dfixture.branch=27
+
+# never selected by any JDK in the test matrix
+40-:-Dfixture.never=40
+
+# substituted from the ES_PATH_CONF environment variable
+-Dfixture.path=${ES_PATH_CONF}

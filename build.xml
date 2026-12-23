@@ -14,7 +14,7 @@
     <property name="buildPath-Libraries" value="${ProjectName}/lib"/>
     <property name="source-dir" value="${ProjectName}/src/main/java"/>
 
-    <property name="Ant-Version" value="Apache Ant 1.8.2"/>
+    <property name="Ant-Version" value="${ant.version}"/>
     <property name="Built-By" value="dyrnq"/>
 
     <path id="buildLibraries"> <!-- http://ant.apache.org/manual/using.html#path -->
@@ -32,8 +32,9 @@
     <!-- compile -->
     <target name="compile">
         <mkdir dir="${class-files}"/>
-        <javac srcdir="${source-dir}" destdir="${class-files}" includeantruntime="false" encoding="utf-8" source="1.8"
-               target="1.8" verbose="true">
+        <javac srcdir="${source-dir}" destdir="${class-files}" includeantruntime="false" encoding="utf-8" release="8"
+               verbose="true">
+            <compilerarg value="-Xlint:-options"/>
             <!--            <classpath refid="buildLibraries"/>-->
         </javac>
     </target>

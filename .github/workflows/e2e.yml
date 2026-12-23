@@ -1,0 +1,116 @@
+# E2E tests across a matrix of JDK vendors and versions.
+#
+# Every vendor/version pair is a distinct case: jvm.options files select
+# options per version range, so what the parser prints depends on the major
+# version of the JVM that runs it. The expected version is handed to the test
+# explicitly rather than derived from `java -version`, because what is really
+# under test is how JvmOptionsParser derives the major version from the
+# `java.version` property -- a string that different distributions format
+# differently.
+#
+# The vendor/version combinations below are the ones that exist for
+# linux-amd64, see https://github.com/coursier/jvm-index
+name: E2E
+
+on:
+  push:
+    branches: [ "main" ]
+    tags: [ "v*.*.*" ]
+  pull_request:
+    branches: [ "main" ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+      - name: Build with Ant
+        run: ant -noinput -buildfile build.xml
+      - name: Check the jar still targets Java 8
+        run: |
+          major="$(javap -v -cp dist/JvmOptionsParser.jar JvmOptionsParser | awk '/major version/ {print $3}')"
+          echo "class file major version: $major"
+          if [ "$major" != "52" ]; then
+            echo "::error::expected class file major version 52 (Java 8), got $major"
+            exit 1
+          fi
+      - name: Upload jar
+        uses: actions/upload-artifact@v7
+        with:
+          name: jvm-options-parser
+          path: dist/JvmOptionsParser.jar
+          if-no-files-found: error
+
+  e2e:
+    name: ${{ matrix.vendor }} ${{ matrix.java }}
+    needs: build
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Eclipse Temurin -- the reference build, and the only vendor
+          # covering the current feature releases.
+          - { vendor: temurin, java: '8' }
+          - { vendor: temurin, java: '11' }
+          - { vendor: temurin, java: '17' }
+          - { vendor: temurin, java: '21' }
+          - { vendor: temurin, java: '25' }
+          - { vendor: temurin, java: '26' }
+          - { vendor: temurin, java: '27' }
+          # Amazon Corretto
+          - { vendor: corretto, java: '8' }
+          - { vendor: corretto, java: '11' }
+          - { vendor: corretto, java: '17' }
+          - { vendor: corretto, java: '21' }
+          - { vendor: corretto, java: '25' }
+          # Azul Zulu
+          - { vendor: zulu, java: '8' }
+          - { vendor: zulu, java: '11' }
+          - { vendor: zulu, java: '17' }
+          - { vendor: zulu, java: '21' }
+          - { vendor: zulu, java: '25' }
+          # BellSoft Liberica
+          - { vendor: liberica, java: '8' }
+          - { vendor: liberica, java: '11' }
+          - { vendor: liberica, java: '17' }
+          - { vendor: liberica, java: '21' }
+          - { vendor: liberica, java: '25' }
+          # Microsoft Build of OpenJDK -- no Java 8
+          - { vendor: microsoft, java: '11' }
+          - { vendor: microsoft, java: '17' }
+          - { vendor: microsoft, java: '21' }
+          - { vendor: microsoft, java: '25' }
+          # GraalVM Community
+          - { vendor: graalvm-community, java: '17' }
+          - { vendor: graalvm-community, java: '21' }
+    steps:
+      - uses: actions/checkout@v7
+      - name: Set up JDK ${{ matrix.java }} (${{ matrix.vendor }})
+        uses: actions/setup-java@v6
+        with:
+          java-version: ${{ matrix.java }}
+          distribution: ${{ matrix.vendor }}
+      - name: Download jar
+        uses: actions/download-artifact@v8
+        with:
+          name: jvm-options-parser
+          path: dist
+      - name: Version
+        run: java -version
+      - name: E2E
+        run: bash test/e2e.sh dist/JvmOptionsParser.jar ${{ matrix.java }}
