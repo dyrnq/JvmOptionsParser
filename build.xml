@@ -48,8 +48,9 @@
             <attribute name="Class-Path" value="."/>
         </manifest>
 
-        <jar destfile="${dist}/${jarFileName}.jar" basedir="${class-files}"
+        <jar destfile="${dist}/${jarFileName}.jar"
              manifest="${build}/MANIFEST.MF">
+            <!-- basedir would add the class files a second time, every class would end up in the jar twice -->
             <fileset dir="${class-files}" includes="**/*.class"/>
             <!--            <zipgroupfileset dir="${buildPath-Libraries}" includes="**/*.jar"/>-->
         </jar>

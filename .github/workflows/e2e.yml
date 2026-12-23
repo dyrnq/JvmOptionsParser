@@ -42,12 +42,18 @@ jobs:
         run: ant -noinput -buildfile build.xml
       - name: Check the jar still targets Java 8
         run: |
-          major="$(javap -v -cp dist/JvmOptionsParser.jar JvmOptionsParser | awk '/major version/ {print $3}')"
-          echo "class file major version: $major"
-          if [ "$major" != "52" ]; then
-            echo "::error::expected class file major version 52 (Java 8), got $major"
-            exit 1
-          fi
+          # The class file format starts with 4 bytes of magic, 2 bytes of
+          # minor version and 2 bytes of major version, the latter in big
+          # endian. Read the bytes instead of parsing the output of javap,
+          # which also mentions the version of the code itself.
+          for entry in $(jar tf dist/JvmOptionsParser.jar | grep '\.class$'); do
+            major="$(unzip -p dist/JvmOptionsParser.jar "$entry" | od -An -tu1 -j6 -N2 | awk '{print $1 * 256 + $2}')"
+            if [ "$major" != "52" ]; then
+              echo "::error::$entry has class file major version $major, expected 52 (Java 8)"
+              exit 1
+            fi
+          done
+          echo "all classes target Java 8 (major version 52)"
       - name: Upload jar
         uses: actions/upload-artifact@v7
         with:
