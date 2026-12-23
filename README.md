@@ -32,10 +32,13 @@ java -jar dist/JvmOptionsParser.jar <args>
 download precompiled jar
 
 ```bash
-curl -fsSL -O https://github.com/dyrnq/JvmOptionsParser/releases/download/v0.0.1/JvmOptionsParser.jar
+curl -fsSL -O https://github.com/dyrnq/JvmOptionsParser/releases/download/v0.0.2/JvmOptionsParser.jar
 
 java -jar JvmOptionsParser.jar <args>
 ```
+
+> **Note** v0.0.1 contains every class file twice, which makes `unzip` fail
+> with "overlapped components (possible zip bomb)". Use v0.0.2 or later.
 
 ## Args and ENV
 
