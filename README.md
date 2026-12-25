@@ -52,6 +52,29 @@ The argument is optional: when it is omitted, the `ES_PATH_CONF` environment
 variable is used. `jvm.options.d` is optional as well, it is only read when the
 directory is there -- exactly like Elasticsearch does it.
 
+## Environment variables that are not read here
+
+`JAVA_TOOL_OPTIONS`, `_JAVA_OPTIONS` and `JDK_JAVA_OPTIONS` are **not** read by
+the parser. They are read by the JVM launcher, which turns them into options
+for the JVM that runs the parser. So they change how the parser itself runs,
+not which options it prints -- an option like `-Djava.version=99` does not even
+work, `java.version` is a read-only system property.
+
+The launcher prints a line like
+
+```
+Picked up JAVA_TOOL_OPTIONS: -Dfoo=bar
+```
+
+to standard error, so the options on standard output stay clean and
+`opts=$(java -jar JvmOptionsParser.jar /etc/es)` still works.
+
+Elasticsearch unsets the first two of them in `bin/elasticsearch-env` and
+warns about it ("ignoring JAVA_TOOL_OPTIONS=...; pass JVM parameters via
+ES_JAVA_OPTS"), because they would otherwise be applied to the Elasticsearch
+JVM behind the user's back. `JDK_JAVA_OPTIONS` only exists from JDK 9 on and
+is only read by the `java` launcher, not by other JVM tools.
+
 ## Placeholders
 
 | placeholder       | resolves to                                     |

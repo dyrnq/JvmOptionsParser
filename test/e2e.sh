@@ -38,7 +38,10 @@ fail() { printf '  FAIL  %s\n' "$*"; failures=$((failures + 1)); }
 # The major version as the JVM reports it, parsed the same way the parser does.
 detect_major() {
     local v
-    v="$(java -version 2>&1 | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
+    # The launcher prints "Picked up JAVA_TOOL_OPTIONS: ..." and the like to
+    # stderr before the version, so those lines are skipped. Otherwise the
+    # first line is the warning and not the version.
+    v="$(java -version 2>&1 | grep -v 'Picked up' | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')"
     case "$v" in
         1.*) printf '%s\n' "${v#1.}" | cut -d. -f1 ;;
         *)   printf '%s\n' "$v" | cut -d. -f1 ;;
@@ -84,9 +87,14 @@ expect_failure() {
     fi
 }
 
-printf 'e2e: %s (java %s)\n' "$jar" "$(java -version 2>&1 | head -n1)"
+printf 'e2e: %s (java %s)\n' "$jar" "$(java -version 2>&1 | grep -v 'Picked up' | head -n1)"
 
 reported_major="$(detect_major)"
+if [[ ! "$reported_major" =~ ^[0-9]+$ ]]; then
+    # Not a number, so it cannot be compared with -ge further down either.
+    fail "cannot determine the java major version from '$(java -version 2>&1 | grep -v 'Picked up' | head -n1)'"
+    reported_major=0
+fi
 if [[ -n "$expected_major" && "$reported_major" != "$expected_major" ]]; then
     fail "java -version reports major $reported_major, expected $expected_major"
 fi
